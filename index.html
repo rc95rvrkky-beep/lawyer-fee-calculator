@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>律师费计算器</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --paper: #fffcf7;
+      --ink: #1c1917;
+      --muted: #5c564e;
+      --line: #d9d2c5;
+      --accent: #7a1f2b;
+      --accent-soft: #f3e6e4;
+      --chip: #efeae1;
+      --shadow: 0 8px 30px rgba(28, 25, 23, 0.06);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Songti SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", "Times New Roman", serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 40px 20px 72px;
+    }
+    header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin: 0 0 8px;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-top: 22px;
+    }
+    .label {
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .cats, .units {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button.chip {
+      font-family: inherit;
+      border: 1px solid var(--line);
+      background: var(--chip);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button.chip[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: end;
+    }
+    .field { flex: 1 1 240px; }
+    .field input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 22px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink);
+      outline: none;
+    }
+    .field input:focus { border-color: var(--accent); }
+    .result {
+      margin-top: 8px;
+    }
+    .result .fee {
+      font-size: 36px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+    }
+    .result .sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th:last-child, td:last-child, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; }
+    .note, .disclaimer {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 12px 0 0;
+    }
+    .disclaimer {
+      background: var(--accent-soft);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: #5a2a2e;
+    }
+    .hidden { display: none; }
+    @media (max-width: 520px) {
+      header h1 { font-size: 24px; }
+      .result .fee { font-size: 30px; }
+      .wrap { padding-top: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>律师费计算器</h1>
+      <p>按北京市京师律师事务所收费标准，选择业务类型并输入标的额，即时估算律师费。</p>
+    </header>
+
+    <div class="card">
+      <div class="label">业务类型</div>
+      <div class="cats" id="cats" role="tablist"></div>
+    </div>
+
+    <div class="card">
+      <div class="label" id="amountLabel">争议标的额</div>
+      <div class="row">
+        <div class="field">
+          <input id="amount" type="text" inputmode="decimal" placeholder="请输入金额" autocomplete="off" />
+        </div>
+        <div class="units" id="units"></div>
+      </div>
+      <div class="result hidden" id="resultBox">
+        <div class="label" style="margin-top:18px">估算律师费</div>
+        <div class="fee" id="fee"></div>
+        <div class="sub" id="feeSub"></div>
+      </div>
+      <p class="disclaimer">本页结果仅按所提供收费表估算，不作为正式报价。实际委托费用以签订的委托合同为准。</p>
+    </div>
+
+    <div class="card hidden" id="breakCard">
+      <div class="label">累进计算明细</div>
+      <table>
+        <thead>
+          <tr><th>计费区间</th><th>费率 / 方式</th><th class="num">本档计费基数</th><th class="num">本档费用</th></tr>
+        </thead>
+        <tbody id="breakBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="label">本类收费标准</div>
+      <table>
+        <thead>
+          <tr><th>标的额区间</th><th>计算方式</th></tr>
+        </thead>
+        <tbody id="schedBody"></tbody>
+      </table>
+      <p class="note" id="schedNote"></p>
+    </div>
+  </div>
+
+  <script>
+    const WAN = 10000;
+
+    const CATS = {
+      civil: {
+        name: "民商诉讼类",
+        label: "争议标的额",
+        defaultUnit: "yuan",
+        note: "以上标准按当事人争议标的额差额累进计费。第一档（含 20 万元）按 10% 计，最低收费 10,000 元；超过 20 万元后，第一档固定计入 20,000 元。",
+        schedule: [
+          ["20 万元以内（含 20 万元）", "争议金额的 10%，最低收费 10,000 元"],
+          ["20 万以上至 50 万元（含 50 万元）", "6%"],
+          ["50 万以上至 100 万元（含 100 万元）", "6%"],
+          ["100 万以上至 500 万元（含 500 万元）", "4%"],
+          ["500 万以上至 1,000 万元（含 1,000 万元）", "4%"],
+          ["1,000 万以上至 5,000 万元（含 5,000 万元）", "2%"],
+          ["5,000 万以上至 1 亿元（含 1 亿元）", "2%"],
+          ["1 亿元以上", "2%"]
+        ]
+      },
+      bankr: {
+        name: "破产类",
+        label: "涉及资产金额",
+        defaultUnit: "yuan",
+        note: "原表中，恰好 1,000 万元时按第二档计为 260,000 元；超过 1,000 万元后，第三档以 280,000 元为起始基数。本计算器与原表保持一致，未调整该差额。",
+        schedule: [
+          ["200 万元以下（含 200 万元）", "固定收费 100,000 元"],
+          ["200 万元以上至 1,000 万元（含 1,000 万元）", "100,000 元 + 200 万元以上部分 × 2%"],
+          ["1,000 万元以上至 1 亿元（含 1 亿元）", "280,000 元 + 1,000 万元以上部分 × 1%"],
+          ["1 亿元以上", "1,180,000 元 + 1 亿元以上部分 × 0.5%"]
+        ]
+      },
+      capital: {
+        name: "资本类",
+        label: "拟募集资金净额",
+        defaultUnit: "wan",
+        note: "本类收费表按万元填写拟募集资金净额，费用以元计算。",
+        schedule: [
+          ["10,000 万元以下（含 10,000 万元）", "固定 1,200,000 元"],
+          ["10,000 万元以上至 50,000 万元（含 50,000 万元）", "1,200,000 元 + 10,000 万元以上部分 × 0.2%"],
+          ["50,000 万元以上", "2,000,000 元 + 50,000 万元以上部分 × 0.1%"]
+        ]
+      },
+      letter: {
+        name: "律师函类",
+        label: "合同标的金额",
+        defaultUnit: "wan",
+        note: "本类收费表按万元填写合同标的金额，费用以元计算。",
+        schedule: [
+          ["100 万元以下（含 100 万元）", "固定 5,000 元"],
+          ["100 万元以上至 500 万元（含 500 万元）", "5,000 元 + 100 万元以上部分 × 0.8%"],
+          ["500 万元以上至 1,000 万元（含 1,000 万元）", "37,000 元 + 500 万元以上部分 × 0.6%"],
+          ["1,000 万元以上至 5,000 万元（含 5,000 万元）", "67,000 元 + 1,000 万元以上部分 × 0.3%"],
+          ["5,000 万元以上至 10,000 万元（含 10,000 万元）", "187,000 元 + 5,000 万元以上部分 × 0.2%"],
+          ["10,000 万元以上", "287,000 元 + 10,000 万元以上部分 × 0.1%"]
+        ]
+      },
+      dd: {
+        name: "法律尽调类",
+        label: "财产标的金额",
+        defaultUnit: "wan",
+        note: "本类收费表按万元填写财产标的金额，费用以元计算。",
+        schedule: [
+          ["100 万元以下（含 100 万元）", "固定 20,000 元"],
+          ["100 万元以上至 500 万元（含 500 万元）", "20,000 元 + 100 万元以上部分 × 1%"],
+          ["500 万元以上至 1,000 万元（含 1,000 万元）", "60,000 元 + 500 万元以上部分 × 0.8%"],
+          ["1,000 万元以上至 5,000 万元（含 5,000 万元）", "100,000 元 + 1,000 万元以上部分 × 0.6%"],
+          ["5,000 万元以上至 10,000 万元（含 10,000 万元）", "340,000 元 + 5,000 万元以上部分 × 0.4%"],
+          ["10,000 万元以上", "540,000 元 + 10,000 万元以上部分 × 0.2%"]
+        ]
+      }
+    };
+
+    function calcCivil(a) {
+      const rows = [];
+      const push = (label, rate, base, fee, used) => rows.push({label, rate, base, fee, used});
+      if (a <= 200000) {
+        const fee = Math.max(a * 0.1, 10000);
+        push("20 万元以内", "10%，最低 10,000 元", a, fee, true);
+        return {fee, rows};
+      }
+      push("20 万元以内", "10%", 200000, 20000, true);
+      let fee = 20000;
+      if (a <= 500000) {
+        const part = (a - 200000) * 0.06;
+        push("20 万以上至 50 万元", "6%", a - 200000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("20 万以上至 50 万元", "6%", 300000, 18000, true);
+      fee += 18000;
+      if (a <= 1000000) {
+        const part = (a - 500000) * 0.06;
+        push("50 万以上至 100 万元", "6%", a - 500000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("50 万以上至 100 万元", "6%", 500000, 30000, true);
+      fee += 30000;
+      if (a <= 5000000) {
+        const part = (a - 1000000) * 0.04;
+        push("100 万以上至 500 万元", "4%", a - 1000000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("100 万以上至 500 万元", "4%", 4000000, 160000, true);
+      fee += 160000;
+      if (a <= 10000000) {
+        const part = (a - 5000000) * 0.04;
+        push("500 万以上至 1,000 万元", "4%", a - 5000000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("500 万以上至 1,000 万元", "4%", 5000000, 200000, true);
+      fee += 200000;
+      if (a <= 50000000) {
+        const part = (a - 10000000) * 0.02;
+        push("1,000 万以上至 5,000 万元", "2%", a - 10000000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("1,000 万以上至 5,000 万元", "2%", 40000000, 800000, true);
+      fee += 800000;
+      if (a <= 100000000) {
+        const part = (a - 50000000) * 0.02;
+        push("5,000 万以上至 1 亿元", "2%", a - 50000000, part, true);
+        return {fee: fee + part, rows};
+      }
+      push("5,000 万以上至 1 亿元", "2%", 50000000, 1000000, true);
+      fee += 1000000;
+      const part = (a - 100000000) * 0.02;
+      push("1 亿元以上", "2%", a - 100000000, part, true);
+      return {fee: fee + part, rows};
+    }
+
+    function calcBankr(a) {
+      const rows = [];
+      if (a <= 2000000) {
+        rows.push({label: "200 万元以下", rate: "固定收费", base: a, fee: 100000, used: true});
+        return {fee: 100000, rows};
+      }
+      if (a <= 10000000) {
+        const part = (a - 2000000) * 0.02;
+        rows.push({label: "200 万元以下", rate: "固定收费", base: 2000000, fee: 100000, used: true});
+        rows.push({label: "200 万以上至 1,000 万元", rate: "2%", base: a - 2000000, fee: part, used: true});
+        return {fee: 100000 + part, rows};
+      }
+      if (a <= 100000000) {
+        const part = (a - 10000000) * 0.01;
+        rows.push({label: "第三档起始基数", rate: "原表基数", base: 10000000, fee: 280000, used: true});
+        rows.push({label: "1,000 万以上至 1 亿元", rate: "1%", base: a - 10000000, fee: part, used: true});
+        return {fee: 280000 + part, rows};
+      }
+      const part = (a - 100000000) * 0.005;
+      rows.push({label: "第四档起始基数", rate: "原表基数", base: 100000000, fee: 1180000, used: true});
+      rows.push({label: "1 亿元以上", rate: "0.5%", base: a - 100000000, fee: part, used: true});
+      return {fee: 1180000 + part, rows};
+    }
+
+    function calcCapital(w) {
+      const rows = [];
+      if (w <= 10000) {
+        rows.push({label: "10,000 万元以下", rate: "固定收费", base: w * WAN, fee: 1200000, used: true});
+        return {fee: 1200000, rows};
+      }
+      if (w <= 50000) {
+        const part = (w - 10000) * WAN * 0.002;
+        rows.push({label: "10,000 万元以下", rate: "固定收费", base: 10000 * WAN, fee: 1200000, used: true});
+        rows.push({label: "10,000 万以上至 50,000 万元", rate: "0.2%", base: (w - 10000) * WAN, fee: part, used: true});
+        return {fee: 1200000 + part, rows};
+      }
+      const part = (w - 50000) * WAN * 0.001;
+      rows.push({label: "前两档累计", rate: "原表基数", base: 50000 * WAN, fee: 2000000, used: true});
+      rows.push({label: "50,000 万元以上", rate: "0.1%", base: (w - 50000) * WAN, fee: part, used: true});
+      return {fee: 2000000 + part, rows};
+    }
+
+    function calcLetter(w) {
+      const bands = [
+        {upto: 100, label: "100 万元以下", rate: "固定收费", fixed: 5000},
+        {upto: 500, label: "100 万以上至 500 万元", rate: "0.8%", start: 100, prev: 5000, pct: 0.008},
+        {upto: 1000, label: "500 万以上至 1,000 万元", rate: "0.6%", start: 500, prev: 37000, pct: 0.006},
+        {upto: 5000, label: "1,000 万以上至 5,000 万元", rate: "0.3%", start: 1000, prev: 67000, pct: 0.003},
+        {upto: 10000, label: "5,000 万以上至 10,000 万元", rate: "0.2%", start: 5000, prev: 187000, pct: 0.002},
+        {upto: Infinity, label: "10,000 万元以上", rate: "0.1%", start: 10000, prev: 287000, pct: 0.001}
+      ];
+      return tierWan(w, bands);
+    }
+
+    function calcDd(w) {
+      const bands = [
+        {upto: 100, label: "100 万元以下", rate: "固定收费", fixed: 20000},
+        {upto: 500, label: "100 万以上至 500 万元", rate: "1%", start: 100, prev: 20000, pct: 0.01},
+        {upto: 1000, label: "500 万以上至 1,000 万元", rate: "0.8%", start: 500, prev: 60000, pct: 0.008},
+        {upto: 5000, label: "1,000 万以上至 5,000 万元", rate: "0.6%", start: 1000, prev: 100000, pct: 0.006},
+        {upto: 10000, label: "5,000 万以上至 10,000 万元", rate: "0.4%", start: 5000, prev: 340000, pct: 0.004},
+        {upto: Infinity, label: "10,000 万元以上", rate: "0.2%", start: 10000, prev: 540000, pct: 0.002}
+      ];
+      return tierWan(w, bands);
+    }
+
+    function tierWan(w, bands) {
+      for (const b of bands) {
+        if (w <= b.upto) {
+          if (b.fixed != null) {
+            return {fee: b.fixed, rows: [{label: b.label, rate: b.rate, base: w * WAN, fee: b.fixed, used: true}]};
+          }
+          const part = (w - b.start) * WAN * b.pct;
+          return {
+            fee: b.prev + part,
+            rows: [
+              {label: "以前各档累计", rate: "原表基数", base: b.start * WAN, fee: b.prev, used: true},
+              {label: b.label, rate: b.rate, base: (w - b.start) * WAN, fee: part, used: true}
+            ]
+          };
+        }
+      }
+    }
+
+    const CALC = { civil: calcCivil, bankr: calcBankr, capital: calcCapital, letter: calcLetter, dd: calcDd };
+
+    const state = { cat: "civil", unit: "yuan" };
+
+    function formatYuan(n) {
+      const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
+      const isInt = Math.abs(rounded - Math.round(rounded)) < 1e-9;
+      return rounded.toLocaleString("zh-CN", {
+        minimumFractionDigits: isInt ? 0 : 2,
+        maximumFractionDigits: isInt ? 0 : 2
+      }) + " 元";
+    }
+
+    function parseAmount(raw) {
+      if (raw == null) return null;
+      let s = String(raw).trim().replace(/,/g, "").replace(/，/g, "").replace(/\s/g, "");
+      if (!s) return null;
+      s = s.replace(/元$/,"") ;
+      const num = Number(s);
+      if (!Number.isFinite(num) || num < 0) return null;
+      return num;
+    }
+
+    function toYuan(value, unit) { return unit === "wan" ? value * WAN : value; }
+    function toWan(valueYuan) { return valueYuan / WAN; }
+
+    function currentCalc(amountYuan) {
+      const cat = state.cat;
+      if (cat === "civil" || cat === "bankr") return CALC[cat](amountYuan);
+      return CALC[cat](amountYuan / WAN);
+    }
+
+    function renderCats() {
+      const box = document.getElementById("cats");
+      box.innerHTML = "";
+      Object.entries(CATS).forEach(([id, c]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = c.name;
+        b.setAttribute("aria-pressed", id === state.cat ? "true" : "false");
+        b.addEventListener("click", () => {
+          state.cat = id;
+          state.unit = CATS[id].defaultUnit;
+          renderCats();
+          renderUnits();
+          document.getElementById("amountLabel").textContent = CATS[id].label;
+          renderSchedule();
+          render();
+        });
+        box.appendChild(b);
+      });
+    }
+
+    function renderUnits() {
+      const box = document.getElementById("units");
+      box.innerHTML = "";
+      [["yuan","元"],["wan","万元"]].forEach(([id, label]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = label;
+        b.setAttribute("aria-pressed", id === state.unit ? "true" : "false");
+        b.addEventListener("click", () => {
+          const raw = parseAmount(document.getElementById("amount").value);
+          if (raw != null) {
+            const yuan = toYuan(raw, state.unit);
+            const next = id === "wan" ? toWan(yuan) : yuan;
+            document.getElementById("amount").value = formatInput(next);
+          }
+          state.unit = id;
+          renderUnits();
+          render();
+        });
+        box.appendChild(b);
+      });
+    }
+
+    function formatInput(n) {
+      if (n == null || !Number.isFinite(n)) return "";
+      const rounded = Math.round((n + Number.EPSILON) * 1000000) / 1000000;
+      return String(rounded);
+    }
+
+    function renderSchedule() {
+      const c = CATS[state.cat];
+      document.getElementById("schedBody").innerHTML = c.schedule.map(([a,b]) =>
+        `<tr><td>${a}</td><td>${b}</td></tr>`
+      ).join("");
+      document.getElementById("schedNote").textContent = c.note;
+    }
+
+    function render() {
+      const c = CATS[state.cat];
+      document.getElementById("amountLabel").textContent = c.label;
+      const raw = parseAmount(document.getElementById("amount").value);
+      const resultBox = document.getElementById("resultBox");
+      const breakCard = document.getElementById("breakCard");
+      if (raw == null) {
+        resultBox.classList.add("hidden");
+        breakCard.classList.add("hidden");
+        return;
+      }
+      const yuan = toYuan(raw, state.unit);
+      const {fee, rows} = currentCalc(yuan);
+      resultBox.classList.remove("hidden");
+      document.getElementById("fee").textContent = formatYuan(fee);
+      const unitText = state.unit === "wan" ? (raw + " 万元") : formatYuan(raw);
+      document.getElementById("feeSub").textContent = c.label + " " + unitText + "（合 " + formatYuan(yuan) + "）";
+      document.getElementById("breakBody").innerHTML = rows.map(r =>
+        `<tr><td>${r.label}</td><td>${r.rate}</td><td class="num">${formatYuan(r.base)}</td><td class="num">${formatYuan(r.fee)}</td></tr>`
+      ).join("");
+      breakCard.classList.remove("hidden");
+    }
+
+    // self-check
+    (function selfcheck(){
+      const cases = [
+        ["civil", 50000, 10000], ["civil", 200000, 20000], ["civil", 1800000, 100000],
+        ["civil", 10000000, 428000], ["civil", 100000000, 2228000],
+        ["bankr", 1000000, 100000], ["bankr", 2000000, 100000], ["bankr", 5000000, 160000],
+        ["bankr", 10000000, 260000], ["bankr", 50000000, 680000], ["bankr", 100000000, 1180000],
+        ["bankr", 200000000, 1680000],
+        ["capital", 5000*WAN, 1200000], ["capital", 10000*WAN, 1200000],
+        ["capital", 50000*WAN, 2000000], ["capital", 80000*WAN, 2300000],
+        ["letter", 50*WAN, 5000], ["letter", 100*WAN, 5000], ["letter", 500*WAN, 37000], ["letter", 2000*WAN, 97000],
+        ["dd", 50*WAN, 20000], ["dd", 100*WAN, 20000], ["dd", 1000*WAN, 100000], ["dd", 2000*WAN, 160000]
+      ];
+      for (const [cat, yuan, expect] of cases) {
+        const fn = CALC[cat];
+        const got = (cat === "civil" || cat === "bankr") ? fn(yuan).fee : fn(yuan/WAN).fee;
+        if (Math.abs(got - expect) > 0.01) {
+          console.error("fee check failed", cat, yuan, got, expect);
+        }
+      }
+    })();
+
+    renderCats();
+    renderUnits();
+    renderSchedule();
+    const input = document.getElementById("amount");
+    input.addEventListener("input", render);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); render(); }
+    });
+  </script>
+</body>
+</html>
